@@ -1,0 +1,58 @@
+[
+  {
+    "ip": "185.220.101.45",
+    "malware": "TrickBot",
+    "confidence": 95,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.659708"
+  },
+  {
+    "ip": "91.215.85.209",
+    "malware": "Emotet",
+    "confidence": 90,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660069"
+  },
+  {
+    "ip": "45.142.212.100",
+    "malware": "Cobalt Strike",
+    "confidence": 85,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660104"
+  },
+  {
+    "ip": "194.165.16.77",
+    "malware": "QakBot",
+    "confidence": 88,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660123"
+  },
+  {
+    "ip": "179.43.175.14",
+    "malware": "AsyncRAT",
+    "confidence": 80,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660143"
+  },
+  {
+    "ip": "95.173.136.70",
+    "malware": "RedLine",
+    "confidence": 85,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660159"
+  },
+  {
+    "ip": "77.91.124.55",
+    "malware": "AgentTesla",
+    "confidence": 82,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660768"
+  },
+  {
+    "ip": "185.234.218.23",
+    "malware": "NjRAT",
+    "confidence": 79,
+    "source": "Fallback Intel",
+    "timestamp": "2026-07-01T09:15:57.660834"
+  }
+]
