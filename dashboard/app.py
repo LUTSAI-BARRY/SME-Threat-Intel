@@ -1,177 +1,121 @@
-
 import json
 import os
+from datetime import datetime, timezone
+
 from flask import Flask, render_template_string
-from datetime import datetime
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, ".."))
+LOGS_PATH = os.path.join(PROJECT_DIR, "simulator", "traffic_logs.json")
+THREATS_PATH = os.path.join(PROJECT_DIR, "feeds", "threat_ips.json")
+
+VALID_SEVERITIES = {"CRITICAL", "HIGH", "INFO"}
 
 app = Flask(__name__)
 
+# Keep your existing DASHBOARD_HTML string here, with the three edits listed below.
 DASHBOARD_HTML = """
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Savanna Corp — SME Threat Intelligence Dashboard</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #0a0e1a; color: #e0e6f0; font-family: 'Segoe UI', sans-serif; }
-        .header { background: linear-gradient(135deg, #1a1f35, #0d1b2a); padding: 20px 30px; border-bottom: 2px solid #00d4ff; display: flex; justify-content: space-between; align-items: center; }
-        .header h1 { color: #00d4ff; font-size: 1.4em; }
-        .header .subtitle { color: #7a8fa6; font-size: 0.85em; }
-        .header .live { color: #00ff88; font-size: 0.8em; }
-        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; padding: 20px 30px; }
-        .stat-card { background: #1a1f35; border-radius: 8px; padding: 20px; border-left: 4px solid; }
-        .stat-card.critical { border-color: #ff4757; }
-        .stat-card.high { border-color: #ffa502; }
-        .stat-card.total { border-color: #00d4ff; }
-        .stat-card.threats { border-color: #a29bfe; }
-        .stat-card .number { font-size: 2.5em; font-weight: bold; }
-        .stat-card.critical .number { color: #ff4757; }
-        .stat-card.high .number { color: #ffa502; }
-        .stat-card.total .number { color: #00d4ff; }
-        .stat-card.threats .number { color: #a29bfe; }
-        .stat-card .label { color: #7a8fa6; font-size: 0.85em; margin-top: 5px; }
-        .section { padding: 10px 30px 20px; }
-        .section h2 { color: #00d4ff; font-size: 1em; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1px; }
-        .alerts-table { width: 100%; border-collapse: collapse; background: #1a1f35; border-radius: 8px; overflow: hidden; }
-        .alerts-table th { background: #0d1b2a; color: #7a8fa6; padding: 12px 15px; text-align: left; font-size: 0.8em; text-transform: uppercase; }
-        .alerts-table td { padding: 12px 15px; border-bottom: 1px solid #0d1b2a; font-size: 0.85em; }
-        .alerts-table tr:hover { background: #0d1b2a; }
-        .badge { padding: 3px 10px; border-radius: 12px; font-size: 0.75em; font-weight: bold; }
-        .badge.CRITICAL { background: #ff475722; color: #ff4757; border: 1px solid #ff4757; }
-        .badge.HIGH { background: #ffa50222; color: #ffa502; border: 1px solid #ffa502; }
-        .badge.INFO { background: #00d4ff22; color: #00d4ff; border: 1px solid #00d4ff; }
-        .host-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
-        .host-card { background: #1a1f35; border-radius: 8px; padding: 15px; }
-        .host-card .host-name { color: #00d4ff; font-size: 0.9em; margin-bottom: 10px; }
-        .host-card .host-stat { display: flex; justify-content: space-between; color: #7a8fa6; font-size: 0.8em; margin-top: 5px; }
-        .host-card .threat-bar { height: 4px; background: #0d1b2a; border-radius: 2px; margin-top: 8px; }
-        .host-card .threat-fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #ff4757, #ffa502); }
-        .footer { text-align: center; padding: 20px; color: #7a8fa6; font-size: 0.8em; border-top: 1px solid #1a1f35; }
-        .threat-ip { color: #ff4757; font-family: monospace; font-size: 0.85em; }
-        .src-ip { color: #00ff88; font-family: monospace; font-size: 0.85em; }
-    </style>
-    <meta http-equiv="refresh" content="30">
-</head>
-<body>
-    <div class="header">
-        <div>
-            <h1>&#x1F6E1; Savanna Corp — SME Threat Intelligence Dashboard</h1>
-            <div class="subtitle">Real-time network threat detection | Guiardzen Cybersecurity Consultancy</div>
-        </div>
-        <div class="live">&#x25CF; LIVE | {{ timestamp }}</div>
-    </div>
-
-    <div class="stats-grid">
-        <div class="stat-card critical">
-            <div class="number">{{ critical_count }}</div>
-            <div class="label">&#x1F534; CRITICAL Alerts</div>
-        </div>
-        <div class="stat-card high">
-            <div class="number">{{ high_count }}</div>
-            <div class="label">&#x1F7E0; HIGH Alerts</div>
-        </div>
-        <div class="stat-card total">
-            <div class="number">{{ total_events }}</div>
-            <div class="label">&#x1F4CA; Total Events</div>
-        </div>
-        <div class="stat-card threats">
-            <div class="number">{{ unique_threats }}</div>
-            <div class="label">&#x1F9A0; Unique Threat IPs</div>
-        </div>
-    </div>
-
-    <div class="section">
-        <h2>&#x26A0; Active Threat Alerts</h2>
-        <table class="alerts-table">
-            <thead>
-                <tr>
-                    <th>Time</th>
-                    <th>Severity</th>
-                    <th>Source Host</th>
-                    <th>Source IP</th>
-                    <th>Threat IP</th>
-                    <th>Event Type</th>
-                    <th>Details</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for alert in alerts %}
-                <tr>
-                    <td>{{ alert.timestamp[:19] }}</td>
-                    <td><span class="badge {{ alert.severity }}">{{ alert.severity }}</span></td>
-                    <td>{{ alert.src_host }}</td>
-                    <td class="src-ip">{{ alert.src_ip }}</td>
-                    <td class="threat-ip">{{ alert.dst_ip }}</td>
-                    <td>{{ alert.event_type.replace("_", " ").upper() }}</td>
-                    <td>{{ alert.alert[:60] }}...</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    <div class="section">
-        <h2>&#x1F5A5; Host Risk Summary</h2>
-        <div class="host-grid">
-            {% for host, stats in host_stats.items() %}
-            <div class="host-card">
-                <div class="host-name">{{ host }}</div>
-                <div class="host-stat"><span>Total Events</span><span>{{ stats.total }}</span></div>
-                <div class="host-stat"><span>Malicious</span><span style="color:#ff4757">{{ stats.malicious }}</span></div>
-                <div class="threat-bar">
-                    <div class="threat-fill" style="width: {{ [stats.malicious * 20, 100] | min }}%"></div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-
-    <div class="footer">
-        Guiardzen Cybersecurity Consultancy | SOC Threat Intelligence Platform | Barry Lutsai
-    </div>
-</body>
-</html>
+...your template...
 """
 
-def load_data():
+
+def load_events():
+    """Read one JSON object per line from the traffic log."""
     events = []
-    path = "/home/barry/sme-threat-intel/simulator/traffic_logs.json"
-    with open(path) as f:
-        for line in f:
+    if not os.path.exists(LOGS_PATH):
+        print(f"[!] Traffic logs not found at {LOGS_PATH}")
+        return events
+    with open(LOGS_PATH, encoding="utf-8") as f:
+        for line_no, line in enumerate(f, 1):
             line = line.strip()
-            if line:
+            if not line:
+                continue
+            try:
                 events.append(json.loads(line))
+            except json.JSONDecodeError:
+                print(f"[!] Skipping malformed line {line_no}")
     return events
+
+
+def load_threat_ips():
+    """Load the feed output, keyed by IP for fast lookup."""
+    if not os.path.exists(THREATS_PATH):
+        print("[!] No threat feed file found. Run feeds/threat_feeds.py first.")
+        return {}
+    with open(THREATS_PATH, encoding="utf-8") as f:
+        entries = json.load(f)
+    return {entry["ip"]: entry for entry in entries if entry.get("ip")}
+
+
+def build_view(events, threats):
+    """Match events against the threat list and build the alert table and host stats."""
+    alerts = []
+    host_stats = {}
+    matched_ips = set()
+
+    for e in events:
+        host = e.get("src_host", "unknown")
+        stats = host_stats.setdefault(host, {"total": 0, "malicious": 0})
+        stats["total"] += 1
+
+        feed_hit, matched_ip = None, None
+        for ip in (e.get("dst_ip"), e.get("src_ip")):
+            if ip and ip in threats:
+                feed_hit, matched_ip = threats[ip], ip
+                break
+
+        sim_alert = e.get("alert")
+        if not sim_alert and not feed_hit:
+            continue
+
+        stats["malicious"] += 1
+        if feed_hit:
+            matched_ips.add(matched_ip)
+
+        severity = e.get("severity")
+        if severity not in VALID_SEVERITIES:
+            severity = "HIGH" if feed_hit else "INFO"
+
+        if isinstance(sim_alert, str):
+            detail = sim_alert
+        elif feed_hit:
+            detail = f"Matches {feed_hit.get('malware', 'known threat')} ({feed_hit.get('source', 'feed')})"
+        else:
+            detail = "Flagged by simulator"
+
+        alerts.append({
+            "timestamp": str(e.get("timestamp", "")),
+            "severity": severity,
+            "src_host": host,
+            "src_ip": e.get("src_ip", ""),
+            "dst_ip": e.get("dst_ip", ""),
+            "event_type": e.get("event_type") or ("THREAT_FEED_MATCH" if feed_hit else "UNKNOWN"),
+            "detail": detail[:60],
+        })
+
+    alerts.sort(key=lambda a: a["timestamp"], reverse=True)
+    return alerts, host_stats, matched_ips
+
 
 @app.route("/")
 def dashboard():
-    events = load_data()
-    alerts = [e for e in events if e.get("alert")]
-    critical = [a for a in alerts if a["severity"] == "CRITICAL"]
-    high = [a for a in alerts if a["severity"] == "HIGH"]
-    unique_threats = len(set(a["dst_ip"] for a in alerts))
-    host_stats = {}
-    for e in events:
-        h = e["src_host"]
-        if h not in host_stats:
-            host_stats[h] = {"total": 0, "malicious": 0}
-        host_stats[h]["total"] += 1
-        if e.get("alert"):
-            host_stats[h]["malicious"] += 1
-    alerts.sort(key=lambda x: x["timestamp"], reverse=True)
-    return render_template_string(DASHBOARD_HTML,
+    events = load_events()
+    threats = load_threat_ips()
+    alerts, host_stats, matched_ips = build_view(events, threats)
+    return render_template_string(
+        DASHBOARD_HTML,
         alerts=alerts,
-        critical_count=len(critical),
-        high_count=len(high),
+        critical_count=sum(a["severity"] == "CRITICAL" for a in alerts),
+        high_count=sum(a["severity"] == "HIGH" for a in alerts),
         total_events=len(events),
-        unique_threats=unique_threats,
+        unique_threats=len(matched_ips),
+        feed_count=len(threats),
         host_stats=host_stats,
-        timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S UTC")
+        timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
     )
 
+
 if __name__ == "__main__":
-    print("[*] Savanna Corp Threat Intelligence Dashboard")
+    print("[*] SME Threat Intelligence Dashboard")
     print("[*] Open http://localhost:5000 in your browser")
     app.run(debug=False, host="0.0.0.0", port=5000)
