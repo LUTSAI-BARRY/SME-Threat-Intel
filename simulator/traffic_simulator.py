@@ -1,6 +1,12 @@
 import json
+import os
 import random
 from datetime import datetime, timezone
+
+# The project folder is one level above the simulator folder
+PROJECT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+THREATS_FILE = os.path.join(PROJECT_FOLDER, "feeds", "threat_ips.json")
+OUTPUT_FILE = os.path.join(PROJECT_FOLDER, "simulator", "traffic_logs.json")
 
 SME_HOSTS = [
     "reception-pc.savannacorp.local",
@@ -23,7 +29,7 @@ BENIGN_DESTINATIONS = [
 PROTOCOLS = ["TCP", "UDP", "HTTPS", "HTTP", "DNS"]
 
 def load_threat_ips():
-    with open("/home/barry/sme-threat-intel/feeds/threat_ips.json") as f:
+    with open(THREATS_FILE, encoding="utf-8") as f:
         return [e["ip"] for e in json.load(f)]
 
 def now():
@@ -49,11 +55,11 @@ def generate_benign_traffic(count=50):
 def generate_malicious_traffic(threat_ips, count=15):
     events = []
     scenarios = [
-        {"type": "c2_beacon", "severity": "CRITICAL", "port": 443,  "desc": "C2 beacon to known malware IP"},
+        {"type": "c2_beacon", "severity": "CRITICAL", "port": 443, "desc": "C2 beacon to known malware IP"},
         {"type": "data_exfil", "severity": "CRITICAL", "port": 4444, "desc": "Possible data exfiltration"},
-        {"type": "malware_download", "severity": "HIGH",  "port": 80,  "desc": "Malware download attempt"},
-        {"type": "ransomware_c2", "severity": "CRITICAL", "port": 8080,"desc": "Ransomware C2 communication"},
-        {"type": "botnet_checkin", "severity": "HIGH",    "port": 6667,"desc": "Botnet checkin detected"},
+        {"type": "malware_download", "severity": "HIGH", "port": 80, "desc": "Malware download attempt"},
+        {"type": "ransomware_c2", "severity": "CRITICAL", "port": 8080, "desc": "Ransomware C2 communication"},
+        {"type": "botnet_checkin", "severity": "HIGH", "port": 6667, "desc": "Botnet checkin detected"},
     ]
     for _ in range(count):
         scenario = random.choice(scenarios)
@@ -74,22 +80,24 @@ def generate_malicious_traffic(threat_ips, count=15):
     return events
 
 def run_simulator():
-    print("[*] Savanna Corp SME Network Traffic Simulator")
+    print("Savanna Corp SME Network Traffic Simulator")
     threat_ips = load_threat_ips()
-    print(f"[*] Loaded {len(threat_ips)} threat IPs")
+    print(f"Loaded {len(threat_ips)} threat IPs")
+
     all_events = []
     all_events.extend(generate_benign_traffic(50))
     all_events.extend(generate_malicious_traffic(threat_ips, 15))
     random.shuffle(all_events)
-    output = "/home/barry/sme-threat-intel/simulator/traffic_logs.json"
-    with open(output, "w") as f:
+
+    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         for e in all_events:
             f.write(json.dumps(e) + "\n")
+
     alerts = [e for e in all_events if e["alert"]]
-    print(f"[*] Generated {len(all_events)} events ({len(alerts)} malicious)")
-    for a in alerts:
+    print(f"Generated {len(all_events)} events ({len(alerts)} malicious)")
+    for a in alerts[:5]:
         print(f"  [{a['severity']}] {a['alert']}")
-    print(f"[*] Saved to {output}")
+    print(f"Saved to {OUTPUT_FILE}")
     return all_events
 
 if __name__ == "__main__":
